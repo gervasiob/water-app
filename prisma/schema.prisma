@@ -1,0 +1,181 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  TREASURER
+  SECRETARY
+  ADMIN
+}
+
+enum DocumentStatus {
+  VALID
+  EXPIRED
+  PENDING
+}
+
+enum EnrollmentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum StatementStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model User {
+  id             String             @id @default(cuid())
+  name           String
+  lastName       String
+  dni            String             @unique
+  email          String             @unique
+  phone          String?
+  profilePhoto   String?
+  passwordHash   String
+  role           Role               @default(USER)
+  customFields   Json?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  documents      UserDocument[]
+  enrollments    Enrollment[]
+  userFee        UserFee?
+  statements     AccountStatement[]
+  payments       Payment[]
+}
+
+model DocumentType {
+  id                 String              @id @default(cuid())
+  name               String              @unique
+  requiresExpiration Boolean             @default(false)
+  required           Boolean             @default(false)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  userDocuments      UserDocument[]
+  listRequirements   ListRequirement[]
+}
+
+model UserDocument {
+  id               String         @id @default(cuid())
+  userId           String
+  documentTypeId   String
+  fileUrl          String
+  expirationDate   DateTime?
+  status           DocumentStatus @default(PENDING)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentType     DocumentType   @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, documentTypeId])
+  @@index([userId])
+  @@index([documentTypeId])
+}
+
+model EnrollmentList {
+  id               String             @id @default(cuid())
+  name             String
+  startDate        DateTime
+  endDate          DateTime
+  active           Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  requirements     ListRequirement[]
+  enrollments      Enrollment[]
+}
+
+model ListRequirement {
+  id               String          @id @default(cuid())
+  listId           String
+  documentTypeId   String
+  required         Boolean         @default(true)
+
+  list             EnrollmentList  @relation(fields: [listId], references: [id], onDelete: Cascade)
+  documentType     DocumentType    @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([listId, documentTypeId])
+}
+
+model Enrollment {
+  id               String            @id @default(cuid())
+  userId           String
+  listId           String
+  status           EnrollmentStatus  @default(PENDING)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  list             EnrollmentList    @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listId])
+  @@index([userId, status])
+  @@index([listId, status])
+}
+
+model FeeConfig {
+  id                  String    @id @default(cuid())
+  baseMonthlyAmount   Decimal   @db.Decimal(10, 2)
+  currency            String
+  active              Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+model UserFee {
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+  discountPercentage  Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AccountStatement {
+  id                  String          @id @default(cuid())
+  userId              String
+  period              DateTime
+  amount              Decimal         @db.Decimal(10, 2)
+  status              StatementStatus @default(PENDING)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, period])
+  @@index([status, period])
+}
+
+model Payment {
+  id                  String        @id @default(cuid())
+  userId              String
+  amount              Decimal       @db.Decimal(10, 2)
+  date                DateTime      @default(now())
+  status              PaymentStatus @default(PENDING)
+  externalId          String?       @unique
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
